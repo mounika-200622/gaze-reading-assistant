@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign in — Gaze Reading Assistant</title>
+<style>{% include "_cinematic_style.html" %}</style>
+</head>
+<body class="cine">
+  <div class="cine-aurora"></div>
+  <div class="cine-grid"></div>
+  <div class="cine-giant">FOCUS</div>
+
+  <div class="cine-center cine-content">
+    <div class="glass-pill" style="width:min(380px,100%); border-radius:18px; padding:30px 30px 32px;">
+      <div style="font-size:10px; letter-spacing:.18em; text-transform:uppercase; color:var(--panel-dim); margin-bottom:8px;">
+        <span class="cine-pulse" style="margin-right:6px; vertical-align:middle;"></span>Gaze Reading Assistant
+      </div>
+      <h1 class="cine-glow-text" style="font-size:26px; font-weight:800; margin:0 0 22px;">Sign in</h1>
+
+      {% if error %}
+      <div style="background:rgba(232,130,90,.12); border:1px solid var(--alert); color:var(--alert); font-size:12.5px; padding:8px 10px; border-radius:8px; margin-bottom:6px;">{{ error }}</div>
+      {% endif %}
+
+      <form method="post">
+        <label for="username" style="display:block; font-size:10.5px; letter-spacing:.06em; text-transform:uppercase; color:var(--panel-dim); margin:14px 0 5px;">Username</label>
+        <input type="text" id="username" name="username" autofocus required autocomplete="username"
+          style="width:100%; padding:11px 12px; background:rgba(0,0,0,.25); border:1px solid var(--pill-border); border-radius:10px; color:#fff; font-family:inherit; font-size:13px;">
+
+        <label for="password" style="display:block; font-size:10.5px; letter-spacing:.06em; text-transform:uppercase; color:var(--panel-dim); margin:14px 0 5px;">Password</label>
+        <input type="password" id="password" name="password" required autocomplete="current-password"
+          style="width:100%; padding:11px 12px; background:rgba(0,0,0,.25); border:1px solid var(--pill-border); border-radius:10px; color:#fff; font-family:inherit; font-size:13px;">
+
+        <button type="submit" class="glass-pill magnetic"
+          style="display:block; width:100%; margin-top:20px; padding:12px; text-align:center; border-radius:10px; color:#0d1210; background:var(--readout); border:1px solid var(--readout); font-weight:700; font-size:13px; cursor:pointer;">
+          Sign in
+        </button>
+      </form>
+
+      <div style="margin-top:18px; font-size:12px; color:var(--panel-dim); text-align:center;">
+        No account? <a href="{{ url_for('signup') }}" style="color:var(--readout); text-decoration:none;">Sign up</a>
+      </div>
+    </div>
+  </div>
+
+<script>{% include "_cinematic_script.html" %}</script>
+</body>
+</html>

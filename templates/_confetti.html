@@ -1,0 +1,60 @@
+// Lightweight canvas confetti burst — no external library.
+// Usage: fireConfetti() or fireConfetti({ originXRatio: 0.5 })
+function fireConfetti(opts) {
+  opts = opts || {};
+  const colors = ["#5fd3b4", "#e8825a", "#cfd8dd", "#ffffff"];
+  const count = opts.count || 120;
+  const originX = (opts.originXRatio != null ? opts.originXRatio : 0.5) * window.innerWidth;
+  const originY = (opts.originYRatio != null ? opts.originYRatio : 0.35) * window.innerHeight;
+
+  const canvas = document.createElement("canvas");
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+  canvas.style.cssText = "position:fixed;inset:0;z-index:999;pointer-events:none;";
+  document.body.appendChild(canvas);
+  const ctx = canvas.getContext("2d");
+
+  const particles = Array.from({ length: count }, () => {
+    const angle = Math.random() * Math.PI * 2;
+    const speed = 4 + Math.random() * 9;
+    return {
+      x: originX,
+      y: originY,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed - 4,
+      size: 4 + Math.random() * 5,
+      color: colors[Math.floor(Math.random() * colors.length)],
+      rotation: Math.random() * Math.PI,
+      spin: (Math.random() - 0.5) * 0.3,
+      life: 0,
+    };
+  });
+
+  let frame = 0;
+  const maxFrames = 130;
+
+  function tick() {
+    frame++;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    particles.forEach((p) => {
+      p.vy += 0.16; // gravity
+      p.x += p.vx;
+      p.y += p.vy;
+      p.rotation += p.spin;
+      p.life++;
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, 1 - frame / maxFrames);
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.rotation);
+      ctx.fillStyle = p.color;
+      ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.6);
+      ctx.restore();
+    });
+    if (frame < maxFrames) {
+      requestAnimationFrame(tick);
+    } else {
+      canvas.remove();
+    }
+  }
+  requestAnimationFrame(tick);
+}

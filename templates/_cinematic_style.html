@@ -1,0 +1,173 @@
+/* ============================================================
+   Cinematic shell theme — shared by login / signup / dashboard.
+   Built on the existing dark panel palette from _style.html so
+   both files can be included on the same page without clashing.
+   Deliberately NOT used on the reading surface itself (reader.html) —
+   motion and glow work against a calm reading experience.
+   ============================================================ */
+
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800;900&display=swap');
+
+:root {
+  --panel-bg: #16191c;
+  --panel-line: #2b3136;
+  --panel-dim: #6d7a82;
+  --panel-text: #cfd8dd;
+  --readout: #5fd3b4;   /* primary accent */
+  --alert: #e8825a;     /* secondary accent */
+
+  --pill-bg-1: color-mix(in oklch, var(--panel-text) 6%, transparent);
+  --pill-bg-2: color-mix(in oklch, var(--panel-text) 2%, transparent);
+  --pill-border: color-mix(in oklch, var(--panel-text) 12%, transparent);
+  --pill-border-hover: color-mix(in oklch, var(--readout) 45%, transparent);
+  --pill-shadow: rgba(0,0,0,.35);
+  --pill-highlight: color-mix(in oklch, var(--panel-text) 14%, transparent);
+}
+
+* { box-sizing: border-box; }
+
+body.cine {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--panel-bg);
+  color: var(--panel-text);
+  font-family: 'Plus Jakarta Sans', "Segoe UI", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  position: relative;
+  overflow-x: hidden;
+}
+
+/* ---- Ambient background: aurora glow + faint grid ---- */
+.cine-aurora {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 50% 0%,
+      color-mix(in oklch, var(--readout) 12%, transparent) 0%,
+      color-mix(in oklch, var(--alert) 8%, transparent) 40%,
+      transparent 70%);
+  animation: cine-breathe 9s ease-in-out infinite alternate;
+}
+@keyframes cine-breathe {
+  0%   { opacity: .55; transform: scale(1); }
+  100% { opacity: 1;   transform: scale(1.08); }
+}
+.cine-grid {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-size: 56px 56px;
+  background-image:
+    linear-gradient(to right, color-mix(in oklch, var(--panel-text) 4%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in oklch, var(--panel-text) 4%, transparent) 1px, transparent 1px);
+  mask-image: linear-gradient(to bottom, transparent, black 20%, black 80%, transparent);
+  -webkit-mask-image: linear-gradient(to bottom, transparent, black 20%, black 80%, transparent);
+}
+
+/* ---- Giant ghost background text ---- */
+.cine-giant {
+  position: fixed;
+  left: 50%;
+  bottom: -4vh;
+  transform: translateX(-50%);
+  z-index: 0;
+  pointer-events: none;
+  user-select: none;
+  white-space: nowrap;
+  font-size: 22vw;
+  line-height: .75;
+  font-weight: 900;
+  letter-spacing: -.04em;
+  color: transparent;
+  background: linear-gradient(180deg,
+    color-mix(in oklch, var(--panel-text) 9%, transparent) 0%,
+    transparent 65%);
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+
+/* ---- Glowing headline text ---- */
+.cine-glow-text {
+  background: linear-gradient(180deg, #fff 0%, color-mix(in oklch, var(--panel-text) 55%, transparent) 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  filter: drop-shadow(0 0 18px color-mix(in oklch, var(--panel-text) 18%, transparent));
+}
+
+/* ---- Glass pill: cards, buttons, links ---- */
+.glass-pill {
+  background: linear-gradient(145deg, var(--pill-bg-1) 0%, var(--pill-bg-2) 100%);
+  border: 1px solid var(--pill-border);
+  box-shadow: 0 10px 30px -10px var(--pill-shadow), inset 0 1px 1px var(--pill-highlight);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  transition: transform .35s cubic-bezier(.16,1,.3,1),
+              background .35s ease, border-color .35s ease, box-shadow .35s ease;
+}
+.glass-pill:hover {
+  border-color: var(--pill-border-hover);
+  box-shadow: 0 16px 36px -8px var(--pill-shadow), inset 0 1px 1px var(--pill-highlight);
+}
+
+/* ---- Magnetic hover (JS adds inline transform; this just eases it) ---- */
+.magnetic {
+  display: inline-flex;
+  cursor: pointer;
+  transition: transform .5s cubic-bezier(.2,1.4,.4,1);
+  will-change: transform;
+}
+
+/* ---- Marquee strip ---- */
+.cine-marquee {
+  position: relative;
+  z-index: 1;
+  overflow: hidden;
+  border-top: 1px solid var(--panel-line);
+  border-bottom: 1px solid var(--panel-line);
+  background: color-mix(in oklch, var(--panel-bg) 70%, transparent);
+  backdrop-filter: blur(8px);
+  padding: 12px 0;
+}
+.cine-marquee-track {
+  display: flex;
+  width: max-content;
+  animation: cine-scroll 34s linear infinite;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .25em;
+  text-transform: uppercase;
+  color: var(--panel-dim);
+  white-space: nowrap;
+}
+.cine-marquee-track span.sep { color: var(--readout); opacity: .6; margin: 0 28px; }
+@keyframes cine-scroll {
+  from { transform: translateX(0); }
+  to   { transform: translateX(-50%); }
+}
+
+/* ---- Pulsing live-indicator dot (reused for "webcam active" style cues) ---- */
+.cine-pulse {
+  display: inline-block;
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  background: var(--readout);
+  animation: cine-heartbeat 2s cubic-bezier(.25,1,.5,1) infinite;
+}
+@keyframes cine-heartbeat {
+  0%, 100% { transform: scale(1);   filter: drop-shadow(0 0 4px color-mix(in oklch, var(--readout) 60%, transparent)); }
+  30%      { transform: scale(1.35); filter: drop-shadow(0 0 9px color-mix(in oklch, var(--readout) 90%, transparent)); }
+}
+
+/* ---- Layout helpers ---- */
+.cine-content { position: relative; z-index: 1; }
+.cine-center {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}

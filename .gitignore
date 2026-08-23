@@ -1,0 +1,16 @@
+venv/
+__pycache__/
+*.pyc
+.vscode/
+.DS_Store
+
+# Personal to one reader, one camera and one seating position.
+calibration.json
+
+# Session data
+logs/
+
+# Secrets — never commit these
+secret.key
+users.db
+*.db

@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gaze Reading Assistant</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<style>{% include "_cinematic_style.html" %}</style>
+<style>
+  .panel { border-radius:16px; padding:24px 26px 26px; margin-bottom:20px; }
+  .panel h2 { font-family:'Plus Jakarta Sans', system-ui, sans-serif; font-size:16px; color:#fff; margin:0 0 6px; font-weight:700; }
+  .panel p.hint { font-size:12.5px; color:var(--panel-dim); margin:0 0 14px; line-height:1.6; }
+  .panel textarea {
+    width:100%; height:150px; background:rgba(0,0,0,.25); color:var(--panel-text);
+    border:1px solid var(--pill-border); border-radius:10px; padding:12px;
+    font-family:'Plus Jakarta Sans', system-ui, sans-serif; font-size:13px; line-height:1.5; resize:vertical;
+  }
+  .btn {
+    display:block; width:100%; box-sizing:border-box; margin-top:16px; padding:12px;
+    text-align:center; border-radius:10px; color:var(--panel-text); font-family:inherit;
+    font-size:12.5px; letter-spacing:.03em; cursor:pointer; text-decoration:none; border:1px solid var(--pill-border);
+    background:transparent;
+  }
+  .btn.primary { color:#0d1210; background:var(--readout); border-color:var(--readout); font-weight:700; }
+  .status-line { margin-top:10px; font-size:11.5px; color:var(--panel-dim); min-height:1.4em; }
+  .status-line.err { color:var(--alert); }
+  .status-line.ok { color:var(--readout); }
+  .or-divider { text-align:center; color:var(--panel-dim); font-size:11px; letter-spacing:.12em; text-transform:uppercase; margin:22px 0; }
+  input[type="file"] { display:none; }
+</style>
+</head>
+<body class="cine">
+  <div class="cine-aurora"></div>
+  <div class="cine-grid"></div>
+  <div class="cine-giant">READ</div>
+
+  <div class="cine-content" style="max-width:640px; margin:0 auto; padding:56px 24px 40px;">
+    <div style="display:flex; justify-content:space-between; align-items:baseline; margin-bottom:30px;">
+      <div style="font-size:10px; letter-spacing:.18em; text-transform:uppercase; color:var(--panel-dim);">
+        <span class="cine-pulse" style="margin-right:6px; vertical-align:middle;"></span>Gaze Reading Assistant
+      </div>
+      <div style="font-size:13px; color:var(--panel-dim);">
+        Signed in as <strong style="color:var(--panel-text);">{{ user.username }}</strong> &middot;
+        <a href="{{ url_for('logout') }}" style="color:var(--readout); text-decoration:none;">Sign out</a>
+      </div>
+    </div>
+
+    <h1 class="cine-glow-text" style="font-size:30px; font-weight:800; margin:0 0 28px;">Bring something to read</h1>
+
+    <div class="panel glass-pill">
+      <h2>Read a PDF</h2>
+      <p class="hint">Text-based PDFs only (anything you could normally select/copy text
+        from). Scanned image PDFs won't have extractable text.</p>
+      <label for="pdf-input" class="btn magnetic">Choose PDF&hellip;</label>
+      <input type="file" id="pdf-input" accept="application/pdf">
+      <div class="status-line" id="pdf-status"></div>
+    </div>
+
+    <div class="or-divider">or</div>
+
+    <div class="panel glass-pill">
+      <h2>Paste text</h2>
+      <p class="hint">Paste an article, a page of a textbook, anything you want to read.</p>
+      <textarea id="paste-area" placeholder="Paste text here…"></textarea>
+      <button class="btn primary magnetic" id="paste-start" type="button">Start reading with this text</button>
+      <div class="status-line" id="paste-status"></div>
+    </div>
+
+    <div class="or-divider">or</div>
+    <a class="btn magnetic" href="{{ url_for('reader') }}" id="demo-link">Use the sample passage instead</a>
+  </div>
+
+  {% include "_footer.html" %}
+
+<script>{% include "_cinematic_script.html" %}</script>
+<script>
+function paragraphsFromPlainText(text) {
+  const blocks = text.split(/\n\s*\n/).map(b => b.replace(/\s+/g, " ").trim());
+  return blocks.filter(Boolean);
+}
+
+function goToReaderWith(title, paragraphs) {
+  sessionStorage.setItem("grs_pending_text", JSON.stringify({ title, paragraphs }));
+  window.location.href = "{{ url_for('reader') }}";
+}
+
+async function extractPdfText(file) {
+  const buf = await file.arrayBuffer();
+  const pdf = await pdfjsLib.getDocument({ data: buf }).promise;
+  const pageTexts = [];
+  for (let i = 1; i <= pdf.numPages; i++) {
+    const page = await pdf.getPage(i);
+    const content = await page.getTextContent();
+    pageTexts.push(content.items.map(it => it.str).join(" "));
+  }
+  return pageTexts.join("\n\n");
+}
+
+function setStatus(id, msg, kind) {
+  const node = document.getElementById(id);
+  node.textContent = msg;
+  node.className = "status-line" + (kind ? " " + kind : "");
+}
+
+document.getElementById("pdf-input").addEventListener("change", async () => {
+  const input = document.getElementById("pdf-input");
+  const file = input.files[0];
+  if (!file) return;
+
+  setStatus("pdf-status", `Reading ${file.name}…`);
+  try {
+    const raw = await extractPdfText(file);
+    const paragraphs = paragraphsFromPlainText(raw);
+    if (paragraphs.length === 0) {
+      setStatus("pdf-status",
+        "Couldn't find selectable text in that PDF (it may be a scan). " +
+        "Try a text-based PDF or paste text instead.", "err");
+      return;
+    }
+    setStatus("pdf-status", `Loaded ${paragraphs.length} paragraph(s). Opening reader…`, "ok");
+    goToReaderWith(file.name.replace(/\.pdf$/i, ""), paragraphs);
+  } catch (err) {
+    setStatus("pdf-status", "Couldn't read that PDF: " + err.message, "err");
+  } finally {
+    input.value = "";
+  }
+});
+
+document.getElementById("paste-start").addEventListener("click", () => {
+  const raw = document.getElementById("paste-area").value;
+  const paragraphs = paragraphsFromPlainText(raw);
+  if (paragraphs.length === 0) {
+    setStatus("paste-status", "Paste some text first.", "err");
+    return;
+  }
+  setStatus("paste-status", `Loaded ${paragraphs.length} paragraph(s). Opening reader…`, "ok");
+  goToReaderWith("Pasted text", paragraphs);
+});
+
+document.getElementById("demo-link").addEventListener("click", () => {
+  sessionStorage.removeItem("grs_pending_text");
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,14 @@
+# Pinned deliberately. MediaPipe 1.0.x removed the legacy mp.solutions
+# API that this project uses, and opencv-python 5.x requires numpy 2.x
+# while MediaPipe 0.10.x requires numpy 1.x. These four versions are a
+# known-good set on Python 3.12.
+#
+# Never install both opencv-python and opencv-contrib-python. They write
+# to the same cv2 package directory and uninstalling one breaks the other.
+
+mediapipe==0.10.21
+opencv-contrib-python==4.11.0.86
+numpy==1.26.4
+websockets>=12.0
+matplotlib>=3.7
+flask>=3.0

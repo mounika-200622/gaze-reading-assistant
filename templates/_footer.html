@@ -1,0 +1,26 @@
+<div class="cine-marquee">
+  <div class="cine-marquee-track">
+    {% for i in range(2) %}
+    <span>Watches your eyes, not your effort</span><span class="sep">&#10022;</span>
+    <span>Your baseline, your pace</span><span class="sep">&#10022;</span>
+    <span>No infrared hardware</span><span class="sep">&#10022;</span>
+    <span>Ordinary webcam only</span><span class="sep">&#10022;</span>
+    <span>Adapts before you ask</span><span class="sep">&#10022;</span>
+    {% endfor %}
+  </div>
+</div>
+
+<footer class="cine-content" style="padding:40px 24px 28px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:16px; max-width:900px; margin:0 auto;">
+  <div style="font-size:11px; letter-spacing:.14em; text-transform:uppercase; color:var(--panel-dim);">
+    <span class="cine-pulse" style="margin-right:8px; vertical-align:middle;"></span>Gaze Reading Assistant
+  </div>
+
+  <div class="glass-pill magnetic" style="padding:10px 18px; border-radius:999px; font-size:11px; letter-spacing:.1em; text-transform:uppercase; color:var(--panel-dim);">
+    Calibrated to one reader at a time
+  </div>
+
+  <button type="button" class="glass-pill magnetic" onclick="window.scrollTo({top:0,behavior:'smooth'})"
+    style="width:40px; height:40px; border-radius:999px; border:1px solid var(--pill-border); background-color:transparent; color:var(--panel-text); display:flex; align-items:center; justify-content:center;">
+    &#8593;
+  </button>
+</footer>

@@ -1,0 +1,16 @@
+// Magnetic hover for .magnetic elements — vanilla JS, no GSAP needed.
+// Pulls the element toward the cursor on mousemove, springs back on leave.
+(function () {
+  function attach(el) {
+    el.addEventListener("mousemove", (e) => {
+      const rect = el.getBoundingClientRect();
+      const x = e.clientX - rect.left - rect.width / 2;
+      const y = e.clientY - rect.top - rect.height / 2;
+      el.style.transform = `translate(${x * 0.35}px, ${y * 0.35}px)`;
+    });
+    el.addEventListener("mouseleave", () => {
+      el.style.transform = "translate(0, 0)";
+    });
+  }
+  document.querySelectorAll(".magnetic").forEach(attach);
+})();

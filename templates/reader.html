@@ -1,0 +1,620 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gaze-Adaptive Reading Assistant</title>
+<style>
+  /* ---- Reading surface ------------------------------------------------
+     Every value here follows presentation research for readers with
+     dyslexia: sans-serif faces with distinguishable letterforms, warm
+     off-white rather than pure white to cut glare, generous line and
+     word spacing, and a narrow measure. Levels 1-3 escalate those same
+     properties rather than introducing new ones. */
+  :root {
+    --font-size: 21px;
+    --line-height: 1.85;
+    --letter-spacing: 0.01em;
+    --word-spacing: 0.06em;
+    --column: 42rem;
+    --paper: #f7f4ed;
+    --ink: #23211d;
+    --chunk-gap: 0;
+
+    --panel-bg: #16191c;
+    --panel-line: #2b3136;
+    --panel-dim: #6d7a82;
+    --panel-text: #cfd8dd;
+    --readout: #5fd3b4;
+    --alert: #e8825a;
+  }
+
+  body.level-1 {
+    --font-size: 25px; --line-height: 2.0; --letter-spacing: 0.02em;
+    --word-spacing: 0.12em; --column: 38rem;
+  }
+  body.level-2 {
+    --font-size: 29px; --line-height: 2.2; --letter-spacing: 0.035em;
+    --word-spacing: 0.18em; --column: 34rem;
+    --paper: #f4efe4; --ink: #2e2b25;
+  }
+  body.level-3 {
+    --font-size: 33px; --line-height: 2.35; --letter-spacing: 0.05em;
+    --word-spacing: 0.24em; --column: 31rem;
+    --paper: #f0eade; --ink: #35312a; --chunk-gap: 0.85em;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: "Segoe UI", Verdana, Tahoma, system-ui, sans-serif;
+    transition: background .6s ease, color .6s ease;
+  }
+
+  #reader {
+    max-width: var(--column);
+    margin: 0 auto;
+    padding: 7vh 2rem 24vh;
+    font-size: var(--font-size);
+    line-height: var(--line-height);
+    letter-spacing: var(--letter-spacing);
+    word-spacing: var(--word-spacing);
+    transition: font-size .6s ease, line-height .6s ease,
+                letter-spacing .6s ease, word-spacing .6s ease,
+                max-width .6s ease;
+  }
+
+  #reader h1 {
+    font-size: 1em;
+    font-weight: 600;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+    color: color-mix(in srgb, var(--ink) 45%, transparent);
+    margin: 0 0 2.4em;
+  }
+
+  p { margin: 0 0 1.5em; }
+
+  .chunk { display: inline; }
+  body.level-3 .chunk { display: block; margin-bottom: var(--chunk-gap); }
+
+  /* ---- Gaze marker ---------------------------------------------------- */
+  #dot {
+    position: fixed; width: 15px; height: 15px;
+    margin: -7.5px 0 0 -7.5px; border-radius: 50%;
+    background: rgba(232, 130, 90, .5);
+    box-shadow: 0 0 0 5px rgba(232, 130, 90, .12);
+    pointer-events: none; z-index: 20;
+    transition: left .06s linear, top .06s linear, opacity .2s ease;
+  }
+
+  /* ---- Instrument panel -----------------------------------------------
+     Deliberately a different register from the page. The reading surface
+     is warm and quiet; the measurement layer is dark and technical, so
+     it never reads as part of what is being read. */
+  #panel {
+    position: fixed; top: 18px; right: 18px; width: 272px;
+    background: var(--panel-bg); color: var(--panel-text);
+    border: 1px solid var(--panel-line); border-radius: 8px;
+    padding: 15px 17px 14px; z-index: 30;
+    font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+    font-size: 11.5px; line-height: 1.65;
+    box-shadow: 0 6px 28px rgba(20, 24, 28, .16);
+  }
+  #panel[hidden] { display: none; }
+
+  #panel h2 {
+    margin: 0 0 12px; font-size: 10px; font-weight: 600;
+    letter-spacing: .18em; text-transform: uppercase;
+    color: var(--panel-dim);
+  }
+
+  .row { display: flex; justify-content: space-between; gap: 10px; }
+  .row span:last-child { color: #fff; font-variant-numeric: tabular-nums; }
+  .row.lead { font-size: 13px; padding-bottom: 2px; }
+  .row.lead span:last-child { color: var(--readout); font-weight: 600; }
+
+  .group {
+    margin-top: 11px; padding-top: 9px;
+    border-top: 1px solid var(--panel-line);
+  }
+  .group-label {
+    color: var(--panel-dim); letter-spacing: .14em;
+    text-transform: uppercase; font-size: 9.5px; margin-bottom: 5px;
+  }
+
+  /* Signature element: the struggle readout carries its own decision
+     thresholds. You can see at a glance why the system is or is not
+     about to change the text - which is the one question this panel
+     exists to answer. */
+  #gauge { position: relative; height: 26px; margin: 4px 0 2px; }
+  #gauge-track {
+    position: absolute; top: 9px; left: 0; right: 0; height: 7px;
+    background: #22282c; border-radius: 4px; overflow: hidden;
+  }
+  #gauge-fill {
+    height: 100%; width: 0%; background: var(--readout);
+    transition: width .35s ease, background .35s ease;
+  }
+  #gauge-fill.hot { background: var(--alert); }
+  .tick {
+    position: absolute; top: 4px; width: 1px; height: 17px;
+    background: var(--panel-dim);
+  }
+  .tick::after {
+    content: attr(data-label);
+    position: absolute; top: 18px; left: 50%;
+    transform: translateX(-50%);
+    font-size: 8.5px; color: var(--panel-dim); letter-spacing: .06em;
+  }
+
+  #state.active { color: var(--readout); }
+  #mode.manual { color: var(--alert); }
+
+  .keys {
+    margin-top: 11px; padding-top: 9px;
+    border-top: 1px solid var(--panel-line);
+    color: var(--panel-dim); font-size: 10px; line-height: 1.9;
+  }
+  .keys b { color: var(--panel-text); font-weight: 600; }
+
+  .account {
+    margin-top: 11px; padding-top: 9px;
+    border-top: 1px solid var(--panel-line);
+    display: flex; justify-content: space-between; align-items: center;
+    font-size: 10.5px; color: var(--panel-dim);
+  }
+  .account a { color: var(--readout); text-decoration: none; }
+  .account a:hover { text-decoration: underline; }
+  .account .doc-title {
+    margin-top: 6px; color: var(--panel-text); font-size: 10.5px;
+    line-height: 1.5; word-break: break-word;
+  }
+
+  /* ---- Toast ---------------------------------------------------------- */
+  #toast {
+    position: fixed; bottom: 30px; left: 50%;
+    transform: translateX(-50%) translateY(6px);
+    background: var(--panel-bg); color: var(--panel-text);
+    border: 1px solid var(--panel-line);
+    font-family: ui-monospace, Consolas, monospace; font-size: 12.5px;
+    padding: 9px 18px; border-radius: 22px; z-index: 40;
+    opacity: 0; transition: opacity .3s ease, transform .3s ease;
+    pointer-events: none; white-space: nowrap;
+  }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { transition-duration: .01ms !important; }
+  }
+  @media (max-width: 900px) {
+    #panel { position: static; width: auto; margin: 16px; }
+  }
+</style>
+</head>
+<body class="level-0">
+
+<div id="dot"></div>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<aside id="panel">
+  <h2>Reading metrics</h2>
+
+  <div id="gauge">
+    <div id="gauge-track"><div id="gauge-fill"></div></div>
+    <div class="tick" id="tick-down" data-label="ease"></div>
+    <div class="tick" id="tick-up" data-label="adapt"></div>
+  </div>
+
+  <div class="row lead"><span>struggle</span><span id="score">—</span></div>
+  <div class="row"><span>level</span><span id="level">0</span></div>
+  <div class="row"><span>mode</span><span id="mode">auto</span></div>
+  <div class="row"><span>state</span><span id="state">waiting</span></div>
+  <div class="row"><span>condition</span><span id="condition">unlabelled</span></div>
+
+  <div class="group">
+    <div class="group-label">This window</div>
+    <div class="row"><span>fixation</span><span id="m-fix">—</span></div>
+    <div class="row"><span>regressions</span><span id="m-reg">—</span></div>
+    <div class="row"><span>progress</span><span id="m-prog">—</span></div>
+  </div>
+
+  <div class="group">
+    <div class="group-label">Your baseline</div>
+    <div class="row"><span>fixation</span><span id="b-fix">not set</span></div>
+    <div class="row"><span>regressions</span><span id="b-reg">—</span></div>
+    <div class="row"><span>progress</span><span id="b-prog">—</span></div>
+  </div>
+
+  <div class="keys">
+    <b>B</b> capture baseline &nbsp; <b>C</b> label condition<br>
+    <b>A</b> auto on/off &nbsp; <b>R</b> reset &nbsp; <b>0–3</b> force level<br>
+    <b>M</b> hide panel
+  </div>
+
+  <div class="account">
+    <span>{{ user.username }}</span>
+    <span><a href="{{ url_for('dashboard') }}">change text</a> &middot; <a href="{{ url_for('logout') }}">sign out</a></span>
+  </div>
+</aside>
+
+<main id="reader">
+  <h1>How reading breaks down</h1>
+
+  <p>Reading is not a single skill but a stack of them. The eye does not glide smoothly across a line of text. Instead it jumps, pausing briefly at one cluster of letters before leaping to the next. These pauses are called fixations. The jumps between them are saccades.</p>
+
+  <p>A confident reader makes short, regular fixations and moves steadily forward. When comprehension falters, the pattern changes. Fixations grow longer. The eye begins travelling backwards to re-read words it has already passed. This movement is known as a regression. Lines get skipped, then hunted for again.</p>
+
+  <p>Because these patterns are visible in the movement itself, a system that watches the eyes can notice difficulty before the reader consciously registers it. The page can then rearrange itself. Larger type, looser spacing, shorter chunks, a softer background.</p>
+
+  <p>None of those adjustments are new. Every one of them has been recommended to readers with dyslexia for years. What is new is that nobody has to ask for them, and nobody has to know which settings help. The reader simply reads, and the page meets them where they are.</p>
+
+  <p>The difficulty is that a webcam is a blunt instrument. It sees roughly where you are looking, not precisely. So this system never tries to name the word under your gaze. It watches the shape of the movement over many seconds, where random error cancels out and genuine difficulty does not.</p>
+</main>
+
+<script>
+"use strict";
+
+/* ------------------------------------------------------------------ *
+ * Configuration                                                       *
+ * ------------------------------------------------------------------ */
+
+const UP_THRESHOLD   = 0.62;   // escalate above this
+const DOWN_THRESHOLD = 0.38;   // relax below this
+const JUMP_THRESHOLD = 0.85;   // severe struggle skips a level
+const UP_HOLD_MS     = 3000;
+const DOWN_HOLD_MS   = 7000;
+const SETTLE_MS      = 5000;   // ignore metrics after the layout moves
+const SCROLL_QUIET_MS = 2500;  // ignore metrics while the page scrolls
+const EMA_ALPHA      = 0.10;   // struggle-score smoothing
+const CAPTURE_MS     = 30000;  // baseline capture duration
+const REPORT_MS      = 1000;   // how often we report back to the server
+
+/* Used only until a baseline is captured. Everyone's reading differs
+   enough that these are a starting guess, never a standard. */
+const DEFAULT_BASELINE = {
+  mean_fixation_ms: 300,
+  regression_rate: 0.20,
+  progress_px_s: 16,
+};
+
+/* ------------------------------------------------------------------ *
+ * State                                                               *
+ * ------------------------------------------------------------------ */
+
+const el = id => document.getElementById(id);
+const reader = el("reader"), dot = el("dot"), panel = el("panel"),
+      toast = el("toast"), gaugeFill = el("gauge-fill");
+
+let level = 0, auto = true, smoothed = null;
+let aboveSince = null, belowSince = null;
+let settleUntil = 0, scrollQuietUntil = 0;
+let baseline = null, capturing = false, captureSamples = [], captureUntil = 0;
+let condition = "unlabelled";
+let socket = null, toastTimer = null, lastReport = 0;
+let lastScrollY = window.scrollY;
+
+const clamp = (v, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, v));
+
+function median(values) {
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+}
+
+/* ------------------------------------------------------------------ *
+ * Presentation                                                        *
+ * ------------------------------------------------------------------ */
+
+function splitIntoChunks() {
+  reader.querySelectorAll("p").forEach(p => {
+    const sentences = p.textContent.trim().split(/(?<=[.!?])\s+/);
+    p.innerHTML = sentences.map(s => `<span class="chunk">${s}</span>`).join(" ");
+  });
+}
+
+function placeThresholdTicks() {
+  el("tick-down").style.left = (DOWN_THRESHOLD * 100) + "%";
+  el("tick-up").style.left = (UP_THRESHOLD * 100) + "%";
+}
+
+function flash(message) {
+  toast.textContent = message;
+  toast.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toast.classList.remove("show"), 2200);
+}
+
+function setState(text, active) {
+  const node = el("state");
+  node.textContent = text;
+  node.classList.toggle("active", !!active);
+}
+
+function setMode(isAuto, announce = true) {
+  auto = isAuto;
+  const node = el("mode");
+  node.textContent = auto ? "auto" : "manual";
+  node.classList.toggle("manual", !auto);
+  if (announce) flash(auto ? "Auto adaptation on" : "Manual mode — press A for auto");
+}
+
+function setLevel(next, reason) {
+  next = clamp(next, 0, 3);
+  if (next === level) return;
+  const rising = next > level;
+  level = next;
+  document.body.className = "level-" + level;
+  el("level").textContent = level;
+  flash(`${rising ? "▲" : "▼"} Level ${level} — ${reason}`);
+
+  /* The layout just moved and the reader has to find their place again.
+     Those seconds of gaze data describe searching, not reading, so the
+     system must not react to the consequences of its own change. */
+  settleUntil = performance.now() + SETTLE_MS;
+  aboveSince = belowSince = null;
+}
+
+/* ------------------------------------------------------------------ *
+ * Scoring                                                             *
+ * ------------------------------------------------------------------ */
+
+/* Score against the reader's own baseline, not absolute constants.
+   Fixation length and reading pace vary enormously between people and
+   between screen setups; a fixed threshold labels a slow reader as
+   permanently struggling. */
+function scoreAgainstBaseline(m) {
+  const base = baseline || DEFAULT_BASELINE;
+
+  // Fixations half again as long as baseline reads as fully struggling.
+  const slow = clamp((m.mean_fixation_ms - base.mean_fixation_ms) /
+                     (0.5 * base.mean_fixation_ms));
+
+  // 20 percentage points more regressions than baseline reads as fully struggling.
+  const back = clamp((m.regression_rate - base.regression_rate) / 0.20);
+
+  // Progress falling to a standstill reads as fully struggling.
+  const reference = Math.max(base.progress_px_s, 8);
+  const stalled = clamp((reference - m.progress_px_s) / reference);
+
+  const laboured = clamp(m.long_ratio / 0.45);
+
+  return clamp(0.34 * slow + 0.30 * back + 0.18 * stalled + 0.18 * laboured);
+}
+
+/* ------------------------------------------------------------------ *
+ * Baseline capture                                                    *
+ * ------------------------------------------------------------------ */
+
+function startCapture() {
+  capturing = true;
+  captureSamples = [];
+  captureUntil = performance.now() + CAPTURE_MS;
+  setLevel(0, "baseline");
+  setMode(false, false);
+  flash("Baseline: read normally for 30 seconds");
+}
+
+function finishCapture() {
+  capturing = false;
+
+  if (captureSamples.length < 8) {
+    setState("baseline failed");
+    flash("Not enough gaze data. Check the server, then press B again.");
+    setMode(true, false);
+    return;
+  }
+
+  baseline = {
+    mean_fixation_ms: median(captureSamples.map(s => s.mean_fixation_ms)),
+    regression_rate: median(captureSamples.map(s => s.regression_rate)),
+    progress_px_s: median(captureSamples.map(s => s.progress_px_s)),
+  };
+
+  el("b-fix").textContent = Math.round(baseline.mean_fixation_ms) + " ms";
+  el("b-reg").textContent = baseline.regression_rate.toFixed(2);
+  el("b-prog").textContent = baseline.progress_px_s.toFixed(1);
+
+  smoothed = null;
+  setMode(true, false);
+  flash("Baseline captured — auto adaptation on");
+}
+
+/* ------------------------------------------------------------------ *
+ * Adaptation loop                                                     *
+ * ------------------------------------------------------------------ */
+
+function updateAuto(value) {
+  const now = performance.now();
+
+  if (now < scrollQuietUntil) { setState("scrolling"); return; }
+  if (now < settleUntil) { setState("settling"); return; }
+  setState("watching", true);
+
+  if (value >= UP_THRESHOLD) {
+    belowSince = null;
+    if (aboveSince === null) {
+      aboveSince = now;
+    } else if (now - aboveSince > UP_HOLD_MS) {
+      setLevel(level + (value >= JUMP_THRESHOLD ? 2 : 1),
+               `struggle ${value.toFixed(2)}`);
+    }
+  } else if (value <= DOWN_THRESHOLD) {
+    aboveSince = null;
+    if (belowSince === null) {
+      belowSince = now;
+    } else if (now - belowSince > DOWN_HOLD_MS) {
+      setLevel(level - 1, `reading eased, ${value.toFixed(2)}`);
+    }
+  } else {
+    aboveSince = belowSince = null;
+  }
+}
+
+function report() {
+  const now = performance.now();
+  if (!socket || socket.readyState !== WebSocket.OPEN) return;
+  if (now - lastReport < REPORT_MS) return;
+  lastReport = now;
+  socket.send(JSON.stringify({ struggle: smoothed, level, condition }));
+}
+
+/* ------------------------------------------------------------------ *
+ * Connection                                                          *
+ * ------------------------------------------------------------------ */
+
+function connect() {
+  socket = new WebSocket("ws://localhost:8765");
+
+  socket.onopen = () => setState("connected");
+  socket.onclose = () => {
+    setState("no server");
+    setTimeout(connect, 1500);
+  };
+
+  socket.onmessage = event => {
+    const data = JSON.parse(event.data);
+
+    if (!data.ok) { dot.style.opacity = 0.12; setState("no face"); return; }
+    dot.style.opacity = data.blinking ? 0.12 : 1;
+
+    // Server coordinates are in OS screen space. In fullscreen these
+    // scale factors are close to 1; they absorb display scaling.
+    const scaleX = window.innerWidth / (data.screen_w || window.innerWidth);
+    const scaleY = window.innerHeight / (data.screen_h || window.innerHeight);
+    dot.style.left = (data.x * scaleX) + "px";
+    dot.style.top = (data.y * scaleY) + "px";
+
+    const m = data.metrics || {};
+    if (!m.ready) { setState("gathering"); return; }
+
+    el("m-fix").textContent = m.mean_fixation_ms + " ms";
+    el("m-reg").textContent = m.regression_rate.toFixed(2);
+    el("m-prog").textContent = m.progress_px_s.toFixed(1) + " px/s";
+
+    if (capturing) {
+      captureSamples.push(m);
+      const left = Math.ceil((captureUntil - performance.now()) / 1000);
+      setState(`baseline ${Math.max(0, left)}s`, true);
+      if (performance.now() >= captureUntil) finishCapture();
+      return;
+    }
+
+    const score = scoreAgainstBaseline(m);
+    smoothed = smoothed === null
+      ? score
+      : smoothed + EMA_ALPHA * (score - smoothed);
+
+    el("score").textContent = smoothed.toFixed(2);
+    gaugeFill.style.width = (smoothed * 100) + "%";
+    gaugeFill.classList.toggle("hot", smoothed >= UP_THRESHOLD);
+
+    if (auto) updateAuto(smoothed); else setState("manual");
+    report();
+  };
+}
+
+/* ------------------------------------------------------------------ *
+ * Input                                                               *
+ * ------------------------------------------------------------------ */
+
+window.addEventListener("scroll", () => {
+  if (Math.abs(window.scrollY - lastScrollY) > 30) {
+    lastScrollY = window.scrollY;
+    scrollQuietUntil = performance.now() + SCROLL_QUIET_MS;
+  }
+}, { passive: true });
+
+document.addEventListener("keydown", e => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const key = e.key.toLowerCase();
+
+  if (key === "m") panel.hidden = !panel.hidden;
+  if (key === "b") startCapture();
+  if (key === "a") setMode(!auto);
+
+  if (key === "c") {
+    const label = window.prompt(
+      "Label this condition (e.g. with glasses, without glasses):", condition);
+    if (label) {
+      condition = label.trim().slice(0, 60);
+      el("condition").textContent = condition;
+      lastReport = 0;
+      report();
+      flash(`Condition: ${condition}`);
+    }
+  }
+
+  if (key === "r") {
+    smoothed = null;
+    settleUntil = 0;
+    capturing = false;
+    setLevel(0, "reset");
+    setMode(true, false);
+    flash("Reset — baseline kept");
+  }
+
+  if (["0", "1", "2", "3"].includes(key)) {
+    setMode(false, false);
+    setLevel(parseInt(key, 10), "manual");
+  }
+});
+
+/* ------------------------------------------------------------------ *
+ * Loading text handed off from the dashboard                          *
+ * ------------------------------------------------------------------ */
+
+function loadIntoReader(title, paragraphs) {
+  const h1 = document.createElement("h1");
+  h1.textContent = title || "Your text";
+
+  reader.innerHTML = "";
+  reader.appendChild(h1);
+
+  paragraphs
+    .map(p => p.trim())
+    .filter(p => p.length > 0)
+    .forEach(text => {
+      const p = document.createElement("p");
+      p.textContent = text;
+      reader.appendChild(p);
+    });
+
+  if (!reader.querySelector("p")) {
+    const p = document.createElement("p");
+    p.textContent = "(No readable text was found.)";
+    reader.appendChild(p);
+  }
+
+  splitIntoChunks();
+  window.scrollTo(0, 0);
+
+  // A brand-new text means past gaze data describes reading something
+  // else. Don't let it count toward adaptation decisions.
+  smoothed = null;
+  aboveSince = belowSince = null;
+  settleUntil = performance.now() + SETTLE_MS;
+}
+
+placeThresholdTicks();
+
+const pending = sessionStorage.getItem("grs_pending_text");
+if (pending) {
+  try {
+    const data = JSON.parse(pending);
+    loadIntoReader(data.title, data.paragraphs);
+  } catch (e) {
+    splitIntoChunks();
+  }
+} else {
+  splitIntoChunks();
+}
+
+connect();
+</script>
+
+</body>
+</html>
